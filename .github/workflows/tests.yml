@@ -1,0 +1,128 @@
+# Runs on every push/PR. Mirrors what `make check && make test` does locally.
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  # Cancel in-flight runs for the same branch — saves CI minutes on rapid pushes.
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  APP_ENV: dev
+  API_BASE_URL: http://localhost:8000
+  LOG_JSON: "true"
+  PYTHONUNBUFFERED: "1"
+
+jobs:
+  static-checks:
+    name: lint + type
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+
+      - run: uv sync --all-extras
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy src/framework
+
+  test:
+    name: pytest (py${{ matrix.python }})
+    runs-on: ubuntu-latest
+    needs: static-checks
+    strategy:
+      fail-fast: false
+      matrix:
+        # Test on the lowest supported version AND the latest, to catch syntax-version drift.
+        python: ["3.12", "3.13"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+
+      - name: Set up Python ${{ matrix.python }}
+        run: uv python install ${{ matrix.python }}
+
+      - name: Install dependencies
+        run: uv sync --all-extras
+
+      - name: Start SUT in background
+        run: |
+          uv run uvicorn sut.main:app --host 0.0.0.0 --port 8000 &
+          echo $! > sut.pid
+          # Wait until /health returns 200 (max ~20s).
+          for i in {1..40}; do
+            if curl -sf http://localhost:8000/health > /dev/null; then break; fi
+            sleep 0.5
+          done
+          curl -sf http://localhost:8000/health
+
+      - name: Run tests in parallel
+        run: uv run pytest -n auto --reruns 1
+
+      - name: Stop SUT
+        if: always()
+        run: |
+          if [ -f sut.pid ]; then kill "$(cat sut.pid)" || true; fi
+
+      - name: Upload Allure results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: allure-results-py${{ matrix.python }}
+          path: build/allure-results
+          retention-days: 14
+
+      - name: Upload pytest HTML report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pytest-report-py${{ matrix.python }}
+          path: build/report.html
+          retention-days: 14
+
+      - name: Upload coverage report
+        if: always() && matrix.python == '3.12'
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-html
+          path: build/coverage
+          retention-days: 14
+
+  publish-allure:
+    name: publish allure report
+    runs-on: ubuntu-latest
+    needs: test
+    if: always()
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: allure-results-py3.12
+          path: allure-results
+
+      - uses: simple-elf/allure-report-action@master
+        with:
+          allure_results: allure-results
+          allure_history: allure-history
+
+      - name: Upload generated Allure report
+        uses: actions/upload-artifact@v4
+        with:
+          name: allure-report
+          path: allure-history
+          retention-days: 30

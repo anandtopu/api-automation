@@ -1,0 +1,226 @@
+[project]
+name = "api-automation-framework"
+version = "0.1.0"
+description = "End-to-end API test automation framework in Python — designed for Java automation engineers learning Python in one week."
+readme = "README.md"
+requires-python = ">=3.12"
+authors = [{ name = "Anand" }]
+license = { text = "MIT" }
+
+dependencies = [
+    # HTTP clients
+    "requests>=2.32.0",
+    "httpx>=0.27.0",
+    # Test framework + plugins
+    "pytest>=8.2.0",
+    "pytest-xdist>=3.6.0",          # parallel test execution
+    "pytest-rerunfailures>=14.0",   # flaky-test retries
+    "pytest-html>=4.1.1",           # standalone HTML report
+    "pytest-cov>=5.0.0",            # coverage of framework code
+    "pytest-asyncio>=0.23.0",       # async test support
+    "pytest-dotenv>=0.5.2",         # auto-load .env in tests
+    "pytest-randomly>=3.15.0",      # randomize test order to surface order-dependence
+    "pytest-mock>=3.14.0",          # mocker fixture (thin pytest wrapper around unittest.mock)
+    # Reporting
+    "allure-pytest>=2.13.5",
+    # Validation & modelling
+    "pydantic[email]>=2.7.0",
+    "pydantic-settings>=2.3.0",
+    "email-validator>=2.1.0",
+    "jsonschema>=4.22.0",
+    # Test data
+    "faker>=25.0.0",
+    "factory-boy>=3.3.0",
+    # Mocking HTTP
+    "responses>=0.25.0",            # mock for `requests`
+    "respx>=0.21.0",                # mock for `httpx`
+    # Auth helpers
+    "requests-oauthlib>=2.0.0",
+    "PyJWT>=2.8.0",
+    # GraphQL
+    "gql[requests]>=3.5.0",
+    # Misc
+    "tenacity>=8.3.0",              # retries with backoff
+    "python-dotenv>=1.0.1",
+    "PyYAML>=6.0.1",
+    "rich>=13.7.1",                 # pretty logging in dev
+    "assertpy>=1.1",                # fluent assertions (Hamcrest-feel for Java devs)
+    "structlog>=24.1.0",            # structured logging
+]
+
+[project.optional-dependencies]
+sut = [
+    # The System Under Test the framework points at by default
+    "fastapi>=0.111.0",
+    "uvicorn[standard]>=0.30.0",
+    "strawberry-graphql[fastapi]>=0.230.0",
+    "python-multipart>=0.0.9",
+]
+perf = [
+    "locust>=2.27.0",
+]
+contract = [
+    "pact-python>=2.2.0",
+]
+dev = [
+    "ruff>=0.4.4",
+    "mypy>=1.10.0",
+    "pre-commit>=3.7.0",
+    "types-requests>=2.32.0",
+    "types-PyYAML>=6.0.12",
+    "types-jsonschema>=4.22.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/framework"]
+
+# ───────────────────────────── pytest ─────────────────────────────
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests", "examples"]
+pythonpath = ["src"]
+addopts = [
+    "-ra",                                  # short summary for everything except passes
+    "--strict-markers",                     # typo'd markers fail fast
+    "--strict-config",
+    "--tb=short",
+    "--showlocals",
+    "--color=yes",
+    "--alluredir=build/allure-results",
+    "--html=build/report.html",
+    "--self-contained-html",
+    "--cov=src/framework",
+    "--cov-report=term-missing:skip-covered",
+    "--cov-report=html:build/coverage",
+]
+markers = [
+    "smoke: fast critical-path tests (run on every PR)",
+    "regression: full regression suite (run nightly)",
+    "slow: tests that take > 5s",
+    "auth: tests exercising authentication flows",
+    "graphql: GraphQL endpoint tests",
+    "async_api: tests using the async httpx client",
+    "contract: consumer-driven contract tests",
+    "negative: explicit negative / 4xx / 5xx scenarios",
+]
+asyncio_mode = "auto"
+log_cli = true
+log_cli_level = "INFO"
+log_cli_format = "%(asctime)s [%(levelname)8s] %(name)s: %(message)s"
+log_cli_date_format = "%Y-%m-%d %H:%M:%S"
+filterwarnings = [
+    "error",                                # promote warnings → errors so we don't ignore them
+    "ignore::DeprecationWarning:pytest_html.*",
+    "ignore::DeprecationWarning:allure_pytest.*",
+    # Windows-specific: asyncio ProactorEventLoop emits unraisable ResourceWarnings
+    # from the GC of background transports — harmless, framework-external noise.
+    "ignore::pytest.PytestUnraisableExceptionWarning",
+    "ignore::ResourceWarning",
+]
+
+# ───────────────────────────── coverage ─────────────────────────────
+[tool.coverage.run]
+branch = true
+source = ["src/framework"]
+
+[tool.coverage.report]
+fail_under = 70
+show_missing = true
+skip_covered = true
+exclude_lines = [
+    "pragma: no cover",
+    "raise NotImplementedError",
+    "if __name__ == .__main__.:",
+    "if TYPE_CHECKING:",
+]
+
+# ───────────────────────────── ruff ─────────────────────────────
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests", "examples"]
+
+[tool.ruff.lint]
+# A pragmatic, fast preset — close to what most modern Python projects use.
+select = [
+    "E", "W",   # pycodestyle
+    "F",        # pyflakes
+    "I",        # isort
+    "B",        # bugbear
+    "UP",       # pyupgrade
+    "SIM",      # simplify
+    "RUF",      # ruff-specific
+    "PL",       # pylint subset
+    "PT",       # pytest style
+    "T20",      # no print() left in code
+    "TID",      # tidy imports
+]
+ignore = [
+    "E501",     # line length handled by formatter
+    "PLR2004",  # magic-value-comparison — annoying in tests
+    "PLR0913",  # too-many-arguments — fine for fixtures
+    "B008",     # FastAPI uses Depends() in defaults
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*" = ["S101", "PLR2004", "T20"]
+"examples/**/*" = ["S101", "T20", "PLR2004"]
+"sut/**/*" = ["B008"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+
+# ───────────────────────────── mypy ─────────────────────────────
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_unused_configs = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+disallow_untyped_defs = true
+no_implicit_optional = true
+ignore_missing_imports = false
+files = ["src/framework"]
+
+# Third-party libs without first-party type stubs.
+# `follow_imports = skip` + `ignore_missing_imports` makes mypy treat the whole module as Any,
+# which suppresses the "module does not export attribute" / "untyped call" errors that come
+# from packages like factory_boy / allure / structlog that don't ship .pyi files.
+[[tool.mypy.overrides]]
+module = [
+    "allure",
+    "allure.*",
+    "allure_pytest",
+    "allure_pytest.*",
+    "factory",
+    "factory.*",
+    "responses",
+    "responses.*",
+    "gql",
+    "gql.*",
+    "assertpy",
+    "assertpy.*",
+    "locust",
+    "locust.*",
+    "structlog",
+    "structlog.*",
+    "rich",
+    "rich.*",
+    "tenacity",
+    "tenacity.*",
+    "faker",
+    "faker.*",
+]
+ignore_missing_imports = true
+follow_imports = "skip"
+
+# Tests / examples / SUT don't need strict typing — they're not framework code.
+# Note: requires the directories to be importable but skips type-checking them.
+[[tool.mypy.overrides]]
+module = ["tests.*", "examples.*", "sut.*"]
+ignore_errors = true

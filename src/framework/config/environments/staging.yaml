@@ -1,0 +1,8 @@
+# Shared QA / staging profile.
+api_base_url: "https://staging.api.example.com"
+api_timeout: 15
+verify_ssl: true
+max_retries: 3
+retry_backoff_seconds: 1.0
+log_level: "INFO"
+log_json: true

@@ -1,0 +1,47 @@
+# Full regression nightly. Runs everything including @slow and @contract.
+name: nightly-regression
+
+on:
+  schedule:
+    - cron: "0 2 * * *"   # 02:00 UTC
+  workflow_dispatch:
+
+env:
+  APP_ENV: staging
+  LOG_JSON: "true"
+
+jobs:
+  full-regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+
+      - run: uv sync --all-extras
+
+      - name: Start SUT
+        run: |
+          uv run uvicorn sut.main:app --host 0.0.0.0 --port 8000 &
+          for i in {1..40}; do curl -sf http://localhost:8000/health && break; sleep 0.5; done
+
+      - name: Run full regression in parallel
+        run: uv run pytest -m "regression or smoke" -n auto --reruns 2
+
+      - name: Run perf smoke (Locust headless)
+        run: |
+          uv run locust -f tests/performance/locustfile.py \
+            --host http://localhost:8000 \
+            --users 20 --spawn-rate 5 --run-time 30s --headless --only-summary \
+            --csv build/locust
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nightly-artifacts
+          path: |
+            build/allure-results
+            build/report.html
+            build/locust*
+          retention-days: 30

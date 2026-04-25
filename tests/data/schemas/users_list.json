@@ -1,0 +1,6 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "UsersList",
+  "type": "array",
+  "items": { "$ref": "user.json" }
+}

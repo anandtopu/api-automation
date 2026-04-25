@@ -1,0 +1,18 @@
+# Run the SUT in isolation — `docker compose -f sut/docker-compose.yml up`.
+# Tests then point at http://localhost:8000.
+services:
+  sut:
+    build:
+      context: ..
+      dockerfile: sut/Dockerfile
+    image: api-automation-sut:local
+    container_name: api-automation-sut
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/health').status == 200 else 1)"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 3s
+    restart: unless-stopped

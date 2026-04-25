@@ -1,0 +1,9 @@
+# Local development profile. Loaded automatically when APP_ENV=dev (the default).
+# Anything here can be overridden by .env or OS env vars.
+api_base_url: "http://localhost:8000"
+api_timeout: 10
+verify_ssl: false
+max_retries: 3
+retry_backoff_seconds: 0.5
+log_level: "DEBUG"
+log_json: false

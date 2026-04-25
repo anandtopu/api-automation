@@ -1,0 +1,8 @@
+# Production-smoke profile. Use cautiously — only the smoke marker should run here.
+api_base_url: "https://api.example.com"
+api_timeout: 20
+verify_ssl: true
+max_retries: 2
+retry_backoff_seconds: 2.0
+log_level: "WARNING"
+log_json: true
