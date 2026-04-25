@@ -49,3 +49,8 @@ sut/*.sqlite*
 
 # ── uv ──────────────────────────────────────────────────────────────
 # uv.lock IS committed (reproducibility) — do NOT ignore.
+
+# --- claude --
+.claude
+CLAUDE.md
+instructions.txt
